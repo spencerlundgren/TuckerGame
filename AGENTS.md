@@ -29,6 +29,8 @@ npm run dev
 npm run typecheck
 npm run build
 npm run preview
+npm run test:e2e
+npm run test:playability
 ```
 
 Command details:
@@ -38,32 +40,34 @@ Command details:
 - `npm run typecheck`: TypeScript check only (`tsc --noEmit`)
 - `npm run build`: type-check then production build to `dist/`
 - `npm run preview`: locally serve production build
+- `npm run test:e2e`: run full Playwright end-to-end suite
+- `npm run test:playability`: run the core playability regression test only
 
 ## Current Lint/Test Reality
 
 At the moment:
 
 - No lint script is defined
-- No test framework is configured
-- No test script is defined
+- Test framework is Playwright (`@playwright/test`)
+- E2E tests live in `tests/`
 
 Required quality gates for now:
 
 - Static correctness: `npm run typecheck`
 - Build/integration correctness: `npm run build`
-- Runtime smoke check: `npm run dev`
+- Playability regression: `npm run test:playability`
+- Runtime smoke check (manual): `npm run dev`
 
 ## Running a Single Test
 
-Single-test execution is **not currently possible** in this repo because no test runner is installed.
+Single-test execution is available via Playwright file targeting.
 
-If tests are added in future, set scripts in `package.json` and use one of these patterns:
+Examples:
 
-- Vitest: `npm run test -- src/path/file.test.ts -t "test name"`
-- Jest: `npm run test -- src/path/file.test.ts -t "test name"`
-- Playwright: `npm run test:e2e -- tests/spec-file.spec.ts --grep "name"`
+- Single file: `npm run test:e2e -- tests/playability.spec.ts`
+- Single test by title: `npm run test:e2e -- -g "player can coat and pick up an item"`
 
-Agent rule: do not claim a runnable single-test command until it exists in repo scripts.
+Agent rule: when gameplay changes, run at least `npm run test:playability` plus typecheck/build.
 
 ## TypeScript Constraints
 

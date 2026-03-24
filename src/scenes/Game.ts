@@ -5,6 +5,37 @@ interface WorldItem extends Phaser.Physics.Arcade.Sprite {
   carried: boolean;
 }
 
+interface SnakearamaDebugState {
+  venom: number;
+  bossHits: number;
+  bossFightActive: boolean;
+  playState: PlayState;
+  carryingItem: boolean;
+  venomizedItems: number;
+  activeHumans: number;
+  playerX: number;
+  playerY: number;
+}
+
+interface SnakearamaDebugApi {
+  getState: () => SnakearamaDebugState;
+  spawnItemNearPlayer: (venomized?: boolean) => void;
+  setVenom: (value: number) => void;
+  setHumansEnabled: (enabled: boolean) => void;
+  enterBossFight: () => void;
+  teleportPlayer: (x: number, y: number) => void;
+  interact: () => void;
+  action: () => void;
+  feedBossWithCarriedItem: () => void;
+  restart: () => void;
+}
+
+declare global {
+  interface Window {
+    __snakearama?: SnakearamaDebugApi;
+  }
+}
+
 const WORLD_WIDTH = 640;
 const WORLD_HEIGHT = 480;
 const PLAYER_SPEED = 120;
@@ -48,12 +79,16 @@ export class Game extends Phaser.Scene {
   private bossFightActive = false;
   private playState: PlayState = 'playing';
   private carriedItem: WorldItem | null = null;
+  private random = new Phaser.Math.RandomDataGenerator();
+  private humansEnabled = true;
+  private e2eMode = false;
 
   constructor() {
     super('Game');
   }
 
   create(): void {
+    this.configureRuntimeMode();
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
@@ -62,11 +97,31 @@ export class Game extends Phaser.Scene {
     this.createControls();
     this.createUi();
     this.createGroupsAndActors();
-    this.spawnInitialItems();
+    if (!this.e2eMode) {
+      this.spawnInitialItems();
+    }
     this.createTimers();
     this.createOverlaps();
+    this.installDebugApi();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.uninstallDebugApi();
+    });
 
     this.updateHud();
+  }
+
+  private configureRuntimeMode(): void {
+    const query = new URLSearchParams(window.location.search);
+    const seed = query.get('seed');
+    this.e2eMode = query.get('e2e') === '1';
+
+    if (seed) {
+      this.random = new Phaser.Math.RandomDataGenerator([seed]);
+    }
+
+    if (this.e2eMode) {
+      this.humansEnabled = false;
+    }
   }
 
   update(): void {
@@ -226,6 +281,10 @@ export class Game extends Phaser.Scene {
   }
 
   private createTimers(): void {
+    if (this.e2eMode) {
+      return;
+    }
+
     this.humanSpawnTimer = this.time.addEvent({
       delay: 4200,
       loop: true,
@@ -233,10 +292,13 @@ export class Game extends Phaser.Scene {
         if (this.playState !== 'playing' || this.bossFightActive) {
           return;
         }
+        if (!this.humansEnabled) {
+          return;
+        }
         if (this.humans.countActive(true) >= MAX_HUMANS) {
           return;
         }
-        if (Math.random() < 0.65) {
+        if (this.random.frac() < 0.65) {
           this.spawnHuman();
         }
       },
@@ -273,15 +335,7 @@ export class Game extends Phaser.Scene {
       }
 
       item.destroy();
-      this.bossHits += 1;
-      this.flashPrompt('The mouse swallowed poison!');
-      this.updateHud();
-
-      if (this.bossHits >= BOSS_HITS_TO_WIN) {
-        this.handleWin();
-      } else {
-        this.checkForSoftlockLoss();
-      }
+      this.registerBossHit();
     });
   }
 
@@ -457,37 +511,46 @@ export class Game extends Phaser.Scene {
   }
 
   private spawnGroundItem(): void {
-    const x = Phaser.Math.Between(30, WORLD_WIDTH - 30);
-    const y = Phaser.Math.Between(30, WORLD_HEIGHT - 30);
-    const item = this.items.create(x, y, 'ground-item') as WorldItem | null;
+    const x = this.random.integerInRange(30, WORLD_WIDTH - 30);
+    const y = this.random.integerInRange(30, WORLD_HEIGHT - 30);
+    this.createItemAt(x, y, false);
+  }
+
+  private createItemAt(x: number, y: number, venomized: boolean): WorldItem | null {
+    const item = this.items.create(x, y, venomized ? 'venom-item' : 'ground-item') as WorldItem | null;
 
     if (!item) {
-      return;
+      return null;
     }
 
-    item.venomized = false;
+    item.venomized = venomized;
     item.carried = false;
     item.setCollideWorldBounds(true);
     item.setBounce(0.25, 0.25);
     item.setDrag(90, 90);
+    return item;
   }
 
   private spawnHuman(): void {
-    const spawnSide = Phaser.Math.Between(0, 3);
+    if (!this.humansEnabled) {
+      return;
+    }
+
+    const spawnSide = this.random.integerInRange(0, 3);
     let x = 0;
     let y = 0;
 
     if (spawnSide === 0) {
       x = 8;
-      y = Phaser.Math.Between(10, WORLD_HEIGHT - 10);
+      y = this.random.integerInRange(10, WORLD_HEIGHT - 10);
     } else if (spawnSide === 1) {
       x = WORLD_WIDTH - 8;
-      y = Phaser.Math.Between(10, WORLD_HEIGHT - 10);
+      y = this.random.integerInRange(10, WORLD_HEIGHT - 10);
     } else if (spawnSide === 2) {
-      x = Phaser.Math.Between(10, WORLD_WIDTH - 10);
+      x = this.random.integerInRange(10, WORLD_WIDTH - 10);
       y = 8;
     } else {
-      x = Phaser.Math.Between(10, WORLD_WIDTH - 10);
+      x = this.random.integerInRange(10, WORLD_WIDTH - 10);
       y = WORLD_HEIGHT - 8;
     }
 
@@ -601,6 +664,76 @@ export class Game extends Phaser.Scene {
     this.itemSpawnTimer?.remove(false);
   }
 
+  private installDebugApi(): void {
+    window.__snakearama = {
+      getState: () => this.getDebugState(),
+      spawnItemNearPlayer: (venomized = false) => {
+        const spawnX = Phaser.Math.Clamp(this.player.x + 14, 20, WORLD_WIDTH - 20);
+        const spawnY = Phaser.Math.Clamp(this.player.y, 20, WORLD_HEIGHT - 20);
+        this.createItemAt(spawnX, spawnY, venomized);
+        this.updateHud();
+      },
+      setVenom: (value: number) => {
+        this.venom = Phaser.Math.Clamp(Math.round(value), 0, VENOM_START);
+        this.updateHud();
+      },
+      setHumansEnabled: (enabled: boolean) => {
+        this.humansEnabled = enabled;
+        if (!enabled) {
+          this.humans.clear(true, true);
+        }
+      },
+      enterBossFight: () => {
+        if (!this.bossFightActive && this.playState === 'playing') {
+          this.enterBossFight();
+        }
+      },
+      teleportPlayer: (x: number, y: number) => {
+        this.player.setPosition(Phaser.Math.Clamp(x, 12, WORLD_WIDTH - 12), Phaser.Math.Clamp(y, 12, WORLD_HEIGHT - 12));
+      },
+      interact: () => {
+        if (this.playState === 'playing') {
+          this.handleInteract();
+        }
+      },
+      action: () => {
+        if (this.playState === 'playing') {
+          this.handleAction();
+        }
+      },
+      feedBossWithCarriedItem: () => {
+        if (this.playState !== 'playing' || !this.bossFightActive || !this.carriedItem) {
+          return;
+        }
+
+        this.carriedItem.destroy();
+        this.carriedItem = null;
+        this.registerBossHit();
+      },
+      restart: () => {
+        this.scene.restart();
+      },
+    };
+  }
+
+  private uninstallDebugApi(): void {
+    delete window.__snakearama;
+  }
+
+  private getDebugState(): SnakearamaDebugState {
+    return {
+      venom: this.venom,
+      bossHits: this.bossHits,
+      bossFightActive: this.bossFightActive,
+      playState: this.playState,
+      carryingItem: this.carriedItem !== null,
+      venomizedItems: this.countVenomizedItems(),
+      activeHumans: this.humans.countActive(true),
+      playerX: this.player.x,
+      playerY: this.player.y,
+    };
+  }
+
   private setBodyEnabled(sprite: Phaser.Physics.Arcade.Sprite, enabled: boolean): void {
     const body = sprite.body as Phaser.Physics.Arcade.Body | null;
     if (!body) {
@@ -612,6 +745,18 @@ export class Game extends Phaser.Scene {
   private handleRestart(): void {
     if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
       this.scene.restart();
+    }
+  }
+
+  private registerBossHit(): void {
+    this.bossHits += 1;
+    this.flashPrompt('The mouse swallowed poison!');
+    this.updateHud();
+
+    if (this.bossHits >= BOSS_HITS_TO_WIN) {
+      this.handleWin();
+    } else {
+      this.checkForSoftlockLoss();
     }
   }
 }
