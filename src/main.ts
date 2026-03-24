@@ -12,7 +12,7 @@ const config: Phaser.Types.Core.GameConfig = {
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   parent: 'game-container',
-  backgroundColor: '#1a1a2e',
+  backgroundColor: '#1f2f20',
   pixelArt: true, // disables anti-aliasing for crisp pixel art
   scale: {
     mode: Phaser.Scale.FIT,
@@ -21,7 +21,7 @@ const config: Phaser.Types.Core.GameConfig = {
   physics: {
     default: 'arcade',
     arcade: {
-      gravity: { x: 0, y: 300 },
+      gravity: { x: 0, y: 0 },
       debug: import.meta.env.DEV,
     },
   },
