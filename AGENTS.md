@@ -9,6 +9,7 @@ Practical guidance for coding agents working in this repository.
 - Deploy target: GitHub Pages, production base path `/TuckerGame/`
 - CI Node version: 20 (see `.github/workflows/deploy.yml`)
 - Current scene flow: `Boot` -> `Preload` -> `Game`
+- Current state: blank scaffold; no gameplay, controls, or game assets
 
 ## Source Layout
 
@@ -41,7 +42,7 @@ Command details:
 - `npm run build`: type-check then production build to `dist/`
 - `npm run preview`: locally serve production build
 - `npm run test:e2e`: run full Playwright end-to-end suite
-- `npm run test:playability`: run the core playability regression test only
+- `npm run test:playability`: run the startup smoke test (extend it as gameplay is added)
 
 ## Current Lint/Test Reality
 
@@ -55,7 +56,7 @@ Required quality gates for now:
 
 - Static correctness: `npm run typecheck`
 - Build/integration correctness: `npm run build`
-- Playability regression: `npm run test:playability`
+- Startup/playability regression: `npm run test:playability`
 - Runtime smoke check (manual): `npm run dev`
 
 ## Running a Single Test
@@ -65,7 +66,7 @@ Single-test execution is available via Playwright file targeting.
 Examples:
 
 - Single file: `npm run test:e2e -- tests/playability.spec.ts`
-- Single test by title: `npm run test:e2e -- -g "player can coat and pick up an item"`
+- Single test by title: `npm run test:e2e -- -g "blank scaffold starts without runtime errors"`
 
 Agent rule: when gameplay changes, run at least `npm run test:playability` plus typecheck/build.
 

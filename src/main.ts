@@ -12,7 +12,7 @@ const config: Phaser.Types.Core.GameConfig = {
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   parent: 'game-container',
-  backgroundColor: '#1f2f20',
+  backgroundColor: '#1a1a2e',
   pixelArt: true, // disables anti-aliasing for crisp pixel art
   scale: {
     mode: Phaser.Scale.FIT,

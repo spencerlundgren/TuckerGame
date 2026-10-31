@@ -1,90 +1,27 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-const GAME_URL = '/?e2e=1&seed=snakearama';
+test('blank scaffold starts without runtime errors', async ({ page }, testInfo) => {
+  const runtimeErrors: string[] = [];
 
-interface DebugState {
-  venom: number;
-  bossHits: number;
-  bossFightActive: boolean;
-  playState: 'playing' | 'won' | 'lost';
-  carryingItem: boolean;
-  venomizedItems: number;
-  activeHumans: number;
-  playerX: number;
-  playerY: number;
-}
-
-const gotoGame = async (page: Page): Promise<void> => {
-  await page.goto(GAME_URL);
-  await page.waitForFunction(() => Boolean(window.__snakearama));
-  await page.click('canvas');
-};
-
-const getState = async (page: Page): Promise<DebugState> => {
-  return page.evaluate(() => {
-    if (!window.__snakearama) {
-      throw new Error('Debug API unavailable.');
+  page.on('pageerror', (error) => {
+    runtimeErrors.push(error.message);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      runtimeErrors.push(message.text());
     }
-    return window.__snakearama.getState();
-  });
-};
-
-test('boots with deterministic debug state', async ({ page }) => {
-  await gotoGame(page);
-
-  const state = await getState(page);
-  expect(state.playState).toBe('playing');
-  expect(state.venom).toBe(100);
-  expect(state.bossHits).toBe(0);
-  expect(state.activeHumans).toBe(0);
-});
-
-test('player can coat and pick up an item', async ({ page }) => {
-  await gotoGame(page);
-
-  await page.evaluate(() => {
-    window.__snakearama?.spawnItemNearPlayer(false);
   });
 
-  await page.evaluate(() => {
-    window.__snakearama?.interact();
-  });
+  await page.goto('/');
 
-  await expect.poll(async () => (await getState(page)).venom).toBe(90);
-  await expect.poll(async () => (await getState(page)).venomizedItems).toBeGreaterThan(0);
+  const canvas = page.locator('#game-container canvas');
+  await expect(page).toHaveTitle('TuckerGame');
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute('width', '320');
+  await expect(canvas).toHaveAttribute('height', '240');
+  // Allow scene startup and the first rendered frames before checking errors.
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: testInfo.outputPath('scaffold.png') });
 
-  await page.evaluate(() => {
-    window.__snakearama?.interact();
-  });
-  await expect.poll(async () => (await getState(page)).carryingItem).toBe(true);
-});
-
-test('player can defeat boss by feeding venomized items', async ({ page }) => {
-  await gotoGame(page);
-
-  await page.evaluate(() => {
-    window.__snakearama?.setHumansEnabled(false);
-    window.__snakearama?.enterBossFight();
-  });
-
-  await expect.poll(async () => (await getState(page)).bossFightActive).toBe(true);
-
-  for (let expectedHits = 1; expectedHits <= 8; expectedHits += 1) {
-    await page.evaluate(() => {
-      window.__snakearama?.spawnItemNearPlayer(true);
-      window.__snakearama?.teleportPlayer(470, 262);
-    });
-
-    await page.evaluate(() => {
-      window.__snakearama?.interact();
-    });
-    await expect.poll(async () => (await getState(page)).carryingItem).toBe(true);
-
-    await page.evaluate(() => {
-      window.__snakearama?.feedBossWithCarriedItem();
-    });
-    await expect.poll(async () => (await getState(page)).bossHits).toBe(expectedHits);
-  }
-
-  await expect.poll(async () => (await getState(page)).playState).toBe('won');
+  expect(runtimeErrors).toEqual([]);
 });

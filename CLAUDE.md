@@ -25,6 +25,8 @@ This is a Phaser 3 retro-style browser game written in TypeScript, bundled with 
 - `src/scenes/Preload.ts` — all `this.load.*` calls go here; shows a loading bar
 - `src/scenes/Game.ts` — main gameplay scene; split into sub-scenes (HUD, Pause, etc.) as the game grows
 
+The project is currently a blank scaffold. `Game.create()` is the starting point for new gameplay; the browser test only verifies startup.
+
 **Static assets** live in `public/assets/` and are organized by type:
 - `public/assets/sprites/` — spritesheets and images
 - `public/assets/tilemaps/` — Tiled JSON maps and tileset PNGs
@@ -32,7 +34,7 @@ This is a Phaser 3 retro-style browser game written in TypeScript, bundled with 
 
 Assets are referenced by path from the project root (e.g., `'assets/sprites/player.png'`). Phaser's loaders are called in `Preload.preload()`.
 
-**Physics:** Arcade physics with gravity enabled by default. Debug overlay is shown automatically in `dev` mode (`import.meta.env.DEV`).
+**Physics:** Arcade physics with zero gravity by default. Debug overlay is shown automatically in `dev` mode (`import.meta.env.DEV`).
 
 ## Deployment
 
