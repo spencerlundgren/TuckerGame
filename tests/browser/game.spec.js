@@ -1,0 +1,121 @@
+import {test,expect} from '@playwright/test';
+
+async function start(page){
+  await page.goto('/?test');
+  await expect(page.locator('#loading')).toBeHidden();
+  await expect(page.locator('#error-message')).toBeHidden();
+  await page.getByRole('button',{name:'Enter the backyard'}).click();
+  await expect(page.locator('#menu')).toBeHidden();
+}
+async function point(page,x,z,y=0){
+  return page.evaluate(({x,y,z})=>window.__cobra.scene.screenPoint(x,y,z),{x,y,z});
+}
+async function clickGround(page,x,z){
+  const p=await point(page,x,z);expect(p.visible).toBeTruthy();await page.mouse.click(p.x,p.y);
+}
+async function clickEntity(page,id){
+  const p=await page.evaluate(id=>{const{game,scene}=window.__cobra;const e=[...game.enemies,...game.mice].find(e=>e.id===id);return scene.screenPoint(e.x,e.kind==='human'?1.6:e.kind==='boss'?2.2:.4,e.z);},id);
+  expect(p.visible).toBeTruthy();await page.mouse.dblclick(p.x,p.y,{delay:75});
+}
+
+test('renders a playable 3D scene, real mouse movement, camera, keyboard and pause',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await start(page);
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('#level-name')).toHaveText('The backyard');
+  await clickGround(page,3,23);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.player.x)).toBeGreaterThan(2.5);
+  await page.keyboard.press('Digit2');await expect(page.locator('[data-attack="spit"]')).toHaveAttribute('aria-pressed','true');
+  await page.keyboard.down('Space');await expect.poll(()=>page.evaluate(()=>window.__cobra.game.space)).toBe(true);await page.keyboard.up('Space');
+  await page.locator('#camera-button').click();await expect(page.locator('#camera-label')).toHaveText('Snake view');
+  await page.locator('#camera-button').click();await expect(page.locator('#camera-label')).toHaveText('Overhead');
+  await page.keyboard.press('Escape');await expect(page.locator('#pause-menu')).toBeVisible();
+  const clock=await page.evaluate(()=>window.__cobra.game.clock);await page.waitForTimeout(200);expect(await page.evaluate(()=>window.__cobra.game.clock)).toBe(clock);
+  await page.getByRole('button',{name:'Resume the hunt'}).click();await expect(page.locator('#pause-menu')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('double-click really hunts food and targets a person without chasing them',async({page})=>{
+  await start(page);
+  await page.evaluate(()=>{
+    const g=window.__cobra.game;g.player.energy=0;const m=g.mice[0];m.x=-2;m.z=24;
+    for(const e of g.enemies){e.x=10;e.z=-25;}
+  });
+  await clickEntity(page,'mouse-0');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.mice[0].eaten),{timeout:10000}).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.player.energy)).toBe(1);
+  await page.evaluate(()=>{const g=window.__cobra.game;const e=g.enemies[0];e.x=g.player.x;e.z=g.player.z-6;});
+  await clickEntity(page,'human-0');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.targetId)).toBe('human-0');
+  expect(await page.evaluate(()=>window.__cobra.game.path.length)).toBe(0);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.enemies[0].hp),{timeout:15000}).toBe(0);
+});
+
+test('hold Space squeezes a selected human and real pound animation defeats a target',async({page})=>{
+  await start(page);
+  await page.evaluate(()=>{const g=window.__cobra.game;for(const e of g.enemies){e.x=10;e.z=-25;}const e=g.enemies[0];e.x=g.player.x;e.z=g.player.z-2.3;g.cooldown=0;g.setAttack('spit');});
+  await clickEntity(page,'human-0');await page.keyboard.down('Space');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.squeeze!==null)).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.enemies[0].hp),{timeout:10000}).toBe(0);
+  await page.keyboard.up('Space');
+  await page.evaluate(()=>{const g=window.__cobra.game;g.player.energy=3;g.cooldown=0;const e=g.enemies[1];e.x=g.player.x;e.z=g.player.z-6;});
+  await page.keyboard.press('Digit3');await clickEntity(page,'human-1');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.player.y),{timeout:5000}).toBeGreaterThan(1);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.enemies[1].hp),{timeout:10000}).toBe(0);
+  await expect(page.locator('#error-message')).toBeHidden();
+});
+
+test('all worlds render, the volcano launches to clouds, and boss defeat shows victory',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));await start(page);
+  // Use the actual level-clear transition, shortening only the travel to the pole.
+  for(let level=0;level<2;level++){
+    await page.evaluate(()=>{const g=window.__cobra.game;g.enemies.forEach(e=>g.defeat(e));g.player.x=0;g.player.z=-24;g.path=[];});
+    await page.waitForTimeout(1300);
+    const p=await point(page,0,-27,2);await page.mouse.dblclick(p.x,p.y,{delay:75});
+    await expect.poll(()=>page.evaluate(()=>window.__cobra.game.level),{timeout:15000}).toBe(level+1);
+  }
+  await expect(page.locator('#level-name')).toHaveText('Into the volcano');
+  await page.evaluate(()=>{const g=window.__cobra.game;g.enemies.forEach(e=>g.defeat(e));g.player.x=0;g.player.z=-23;g.path=[];});
+  await page.waitForTimeout(1300);await clickGround(page,0,-27);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.bossArena),{timeout:15000}).toBe(true);
+  await expect(page.locator('#boss-hud')).toBeVisible();await expect(page.locator('#life-display')).toContainText('20 / 20');
+  await page.evaluate(()=>{const g=window.__cobra.game;g.damageBoss(30);g.damageBoss(30);g.damageBoss(30);});
+  await expect(page.locator('#end-title')).toHaveText('Small snake. Big escape.');
+  expect(errors).toEqual([]);
+});
+
+test('pound approaches its range boundary and covers the remaining distance in the air',async({page})=>{
+  await start(page);
+  await page.evaluate(()=>{
+    const g=window.__cobra.game;g.updateEnemies=()=>{};g.cooldown=0;
+    for(const e of g.enemies){e.x=10;e.z=-25;}
+    g.enemies[0].x=0;g.enemies[0].z=8;
+  });
+  await page.keyboard.press('Digit3');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.scene.poundRangeRing.visible)).toBe(true);
+  await clickEntity(page,'human-0');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.jump!==null),{timeout:10000,intervals:[50,100]}).toBe(true);
+  const launch=await page.evaluate(()=>{
+    const g=window.__cobra.game;return {start:g.jump.start,target:{x:g.enemies[0].x,z:g.enemies[0].z},energy:g.player.energy};
+  });
+  const distance=Math.hypot(launch.start.x-launch.target.x,launch.start.z-launch.target.z);
+  expect(distance).toBeGreaterThan(11.5);expect(distance).toBeLessThanOrEqual(12);
+  expect(launch.start.z).toBeLessThan(26);expect(launch.energy).toBe(1);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.player.y),{timeout:5000,intervals:[50,100]}).toBeGreaterThan(6);
+  const air=await page.evaluate(()=>{const p=window.__cobra.game.player;return{x:p.x,z:p.z};});
+  expect(Math.hypot(air.x-launch.start.x,air.z-launch.start.z)).toBeGreaterThan(3);
+  expect(Math.hypot(air.x-launch.target.x,air.z-launch.target.z)).toBeGreaterThan(3);
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.game.enemies[0].hp),{timeout:10000}).toBe(0);
+});
+
+test('boss hit, checkpoint retry, and narrow-screen menus work',async({page})=>{
+  await start(page);
+  await page.evaluate(()=>{const g=window.__cobra.game;g.load(2,{boss:true,checkpoint:{level:2,defeated:['human-0']}});g.player.hits=19;g.player.x=0;g.player.z=3;const b=g.enemies[0];b.x=0;b.z=0;b.heading=0;b.state='windup';b.timer=.01;});
+  await expect(page.locator('#end-menu')).toBeVisible();await page.getByRole('button',{name:'Retry level'}).click();
+  await expect(page.locator('#level-name')).toHaveText('Into the volcano');
+  expect(await page.evaluate(()=>window.__cobra.game.player.z)).toBe(-1);
+  await expect(page.locator('#checkpoint-status')).toContainText('secured');
+  await page.setViewportSize({width:700,height:780});await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Resume the hunt'})).toBeInViewport();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+});

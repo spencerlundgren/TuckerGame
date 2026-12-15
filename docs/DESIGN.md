@@ -1,0 +1,31 @@
+# King Cobra: The Escape — first playable
+
+The player approved a first attempt after a design interview. This is a single-player, computer-browser 3D game with procedural artwork; no external model assets are required.
+
+## Agreed design
+
+- King cobra, realistic/scary atmosphere, no blood or wounds. Defeated people use X-eyes.
+- Angled overhead view; an on-screen button toggles behind-the-head view.
+- Single-click a ground destination. Double-click mice to chase and eat them. Chases stop when the mouse leaves the screen.
+- Double-click a person to target them, wait for them, and repeatedly use the selected attack in range. Movement postpones attacks. An off-screen enemy loses its target. Selecting food replaces an enemy target.
+- 1: venomous bite (free), 2: spit venom (free, temporarily blinds), 3: jumping pound (two energy). On-screen attack buttons too.
+- Pound jumps high, lands on and defeats an ordinary target, and knocks down nearby people temporarily.
+- Playtest correction: a pound target outside jumping range is approached only until it enters range, then the cobra leaps forward to it. An already-in-range target is jumped at without first slithering closer. A ground range circle shows reach; explicit movement still postpones attacks.
+- Hold Space to coil around/squeeze only the selected enemy. Keep holding to complete it. Squeeze costs two energy, with an immediate drop then gradual drain. Coiling without a target in reach costs nothing.
+- Three mice refill the full energy meter. Mice continually reappear.
+- Three regular levels, exactly three people each: backyard, house, volcano. Human grabs have a visible wind-up; a successful grab is immediate game over.
+- Double-click a pole and reach it to clear levels 1 and 2. Walking into the volcano launches the cobra to the boss.
+- An automatic halfway checkpoint in every level. Retry the start if not reached, otherwise the checkpoint. A boss loss returns to the volcano checkpoint.
+- Boss: giant mouse with a club on a cloud arena, ordinary food mice around its edges, solid arena boundaries. It follows slowly and only attacks with a telegraphed sideways swing.
+- The cobra can take 20 boss hits. The boss has a health bar. A squeeze removes one-third of total boss health; the boss cannot hurt the cobra during a squeeze. The boss falls at one-third and two-thirds health lost. Bites and pounds damage it; spit interrupts it.
+
+## Provisional first-attempt details
+
+These complete the unfinished branches using the recommendations current when implementation was approved; they can be tuned after playtesting.
+
+- A squeeze spends one energy on wrapping, then one over two seconds. At least one energy is needed to start; insufficient energy releases early. No refund. A completed boss squeeze releases the boss.
+- The boss falls for three seconds at each health threshold, can be bitten/pounded while down, and cannot be squeezed until standing.
+- Retries refill energy, restore the 20-hit allowance, reset boss health, and restore the checkpoint's defeated-enemy snapshot.
+- Other humans can capture the cobra during a squeeze; the squeezed human cannot.
+- Compact explorable levels, uncluttered routes, signposted objectives, a pause menu, optional synthesized sound, and a victory screen.
+- Progress is kept for the current browser session only. No save accounts, multiplayer, or asset downloads.

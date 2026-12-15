@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101812" />
+    <title>King Cobra · The Escape</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="world" aria-label="3D game: use the mouse to move and target" tabindex="0"></div>
+      <div class="vignette"></div>
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">ϟ</span><div>KING COBRA<span class="brand-sub">THE ESCAPE</span></div></div>
+        <div class="stage"><span id="level-label" class="eyebrow">CHAPTER 01 / 03</span><strong id="level-name">The backyard</strong></div>
+        <nav class="utilities" aria-label="Game controls">
+          <button id="camera-button" title="Switch camera view">◈ <span id="camera-label">Overhead</span></button>
+          <button id="sound-button" aria-pressed="false" title="Toggle sound">Sound off</button>
+          <button id="pause-button" title="Pause (Esc)">Ⅱ <span>Pause</span></button>
+        </nav>
+      </header>
+      <section class="objective-panel" aria-label="Current objective">
+        <span class="eyebrow">YOUR INSTINCT</span>
+        <h2 id="objective">Find the escape pole.</h2>
+        <p id="objective-detail">Stay low. They’re looking for your venom.</p>
+        <div id="checkpoint-status"><span class="status-dot"></span> Checkpoint ahead</div>
+      </section>
+      <section id="boss-hud" class="boss-hud" hidden aria-label="Boss health">
+        <div><span class="eyebrow">THE CLOUD GUARDIAN</span><strong id="boss-health-text">Giant Mouse</strong></div>
+        <div class="boss-track"><div id="boss-fill"></div><i></i><i></i></div>
+      </section>
+      <div id="target-label" class="target-label" hidden></div>
+      <div id="announcement" role="status" aria-live="polite"></div>
+      <div id="hit-flash"></div>
+      <footer class="bottom-bar">
+        <section class="energy-panel" aria-label="Energy">
+          <div class="energy-heading"><span class="eyebrow">HUNTING ENERGY</span><span id="energy-value">3 / 3</span></div>
+          <div class="energy-track"><div id="energy-fill"></div><i></i><i></i></div>
+          <p id="energy-hint">One mouse = one segment</p>
+          <div id="life-display" hidden></div>
+        </section>
+        <div class="attack-tray" role="group" aria-label="Attacks">
+          <button class="attack active" data-attack="bite"><kbd>1</kbd><span class="attack-symbol">⋀</span><span><strong>Venom bite</strong><small>Always available</small></span></button>
+          <button class="attack" data-attack="spit"><kbd>2</kbd><span class="attack-symbol">⋰</span><span><strong>Spit venom</strong><small>Blind from a distance</small></span></button>
+          <button class="attack" data-attack="pound"><kbd>3</kbd><span class="attack-symbol">⇣</span><span><strong>Jumping pound</strong><small>Leap to target · 2 energy</small></span></button>
+          <div class="attack squeeze"><kbd>SPACE</kbd><span><strong>Hold to squeeze</strong><small>Target a person first · 2 energy</small></span></div>
+        </div>
+      </footer>
+      <div class="control-strip"><span><b>CLICK</b> Move</span><span><b>DOUBLE-CLICK</b> Hunt / target</span><span><b>HOLD SPACE</b> Squeeze</span><span><b>ESC</b> Pause</span></div>
+      <section id="menu" class="overlay">
+        <div class="menu-card">
+          <span class="eyebrow">A SMALL CREATURE. A DANGEROUS WORLD.</span>
+          <h1>KING<br><em>COBRA</em></h1>
+          <p class="menu-subtitle">THE ESCAPE</p>
+          <p class="menu-description">They want your venom.<br>You just want a way out.</p>
+          <button id="start-button" class="primary">Enter the backyard <span>↗</span></button>
+          <div class="menu-controls"><p><b>Click the ground</b> to slither.</p><p><b>Double-click mice</b> to hunt. <b>Double-click people</b> to target.</p><p><b>1 / 2 / 3</b> choose your attack. <b>Hold Space</b> to squeeze.</p></div>
+          <p class="menu-footnote">3 worlds · 1 unexpected enemy · Best with a mouse & keyboard</p>
+        </div>
+      </section>
+      <section id="pause-menu" class="overlay" hidden>
+        <div class="dialog"><span class="eyebrow">TAKE A BREATH</span><h2>Instinct on hold.</h2><p>The world can wait.</p><button id="resume-button" class="primary">Resume the hunt <span>↗</span></button><button id="help-button" class="secondary">Show controls</button><div id="help-text" hidden><p>Click ground to move. Double-click a mouse to chase until it leaves the screen. Double-click an enemy to keep attacking when it approaches; move to postpone. Off-screen enemies lose their target.</p><p>1: venom bite · 2: spit venom · 3: jumping pound.<br>For a pound, double-click an enemy: slither to the range circle, then leap to land on the target.<br>Hold Space to squeeze your target. Eat mice for energy.<br>Double-click a pole to escape. Walk into the volcano.</p></div></div>
+      </section>
+      <section id="end-menu" class="overlay" hidden>
+        <div class="dialog"><span id="end-eyebrow" class="eyebrow">CAPTURED</span><h2 id="end-title">The hunt caught up.</h2><p id="end-description"></p><button id="retry-button" class="primary">Retry level <span>↗</span></button></div>
+      </section>
+      <div id="loading">Waking the backyard…</div>
+      <div id="error-message" class="overlay" hidden><div class="dialog"><h2>The scene couldn’t start.</h2><p id="error-detail"></p></div></div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
