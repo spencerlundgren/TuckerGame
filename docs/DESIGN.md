@@ -29,3 +29,9 @@ These complete the unfinished branches using the recommendations current when im
 - Other humans can capture the cobra during a squeeze; the squeezed human cannot.
 - Compact explorable levels, uncluttered routes, signposted objectives, a pause menu, optional synthesized sound, and a victory screen.
 - Progress is kept for the current browser session only. No save accounts, multiplayer, or asset downloads.
+
+## Soundtrack update
+
+- Original procedural music begins on the Play gesture, with separate backyard, house, volcano, and boss themes.
+- Music and sound effects have independent on-screen toggles. Music defaults on; effects remain opt-in.
+- Pause, tab switching, and game over stop the music. Resume/retry restart the current theme; a mute choice lasts for the current session.

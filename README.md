@@ -30,7 +30,8 @@ Open the local URL printed in the terminal (normally **http://127.0.0.1:5173**),
 | Walk into the crater | Erupt into the cloud boss arena |
 | **Esc** | Pause / resume |
 | Camera button | Toggle angled overhead / behind-the-head view |
-| Sound button | Enable or mute optional sound |
+| Music button | Enable or mute the soundtrack independently of effects |
+| Effects button | Enable or mute sound effects and wind ambience |
 
 Selecting another mouse or enemy replaces the previous target. Off-screen enemies lose their target. A pound defeats an ordinary target and knocks down nearby people. Three mice fill the energy meter; squeezing and pounding each cost two segments. Squeezing spends one segment immediately and another over two seconds. If you let go or run out of energy before finishing, the target is released.
 
@@ -39,6 +40,10 @@ With **jumping pound** selected, double-click an enemy to slither only until it 
 Each regular level has **three collectors** and a **halfway checkpoint**. A successful human grab means game over; watch the reaching animation and move or interrupt it. Retry restores the start or the last checkpoint, with full energy.
 
 The giant mouse has a telegraphed sideways club swing. You can take **20 boss hits**. A completed squeeze removes a third of its full health and protects you while squeezing. It falls down at the two health thresholds. Losing returns you to the volcano checkpoint. Defeating it wins the game.
+
+## Music
+
+An original, looping soundtrack starts when you enter the backyard. Each world has its own minor-key theme: quiet exploration in the backyard, a sparse house melody, a faster volcanic pulse, and driving drums for the giant mouse. Music pauses with the game, stops on game over, and returns on retry. Use **Music on/off** in the upper-right corner to mute it; **Effects on/off** controls the other sounds separately. Everything is synthesized locally with Web Audio, with no music downloads.
 
 ## Checks and production build
 

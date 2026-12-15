@@ -9,6 +9,10 @@ let scene,frameId,clickTimer,announcementTimer,flashTimer,previous=performance.n
 const abort=new AbortController();
 const on=(target,event,fn)=>target.addEventListener(event,fn,{signal:abort.signal});
 
+const syncAudio=()=>audio.setScene(game.mode,game.level,game.bossArena);
+const activateAudio=()=>audio.activate().catch(()=>announce('Audio is unavailable in this browser.'));
+function play(action){action();syncAudio();activateAudio();$('world').focus();}
+
 function announce(text,duration=3500){
   clearTimeout(announcementTimer);$('announcement').textContent=text;$('announcement').classList.add('show');
   announcementTimer=setTimeout(()=>$('announcement').classList.remove('show'),duration);
@@ -42,6 +46,7 @@ function handleEvents(){
 }
 
 function updateUI(){
+  syncAudio();
   if(previousMode!==game.mode){
     $('menu').hidden=game.mode!=='menu';$('pause-menu').hidden=game.mode!=='paused';$('end-menu').hidden=!['dead','won'].includes(game.mode);
     document.body.classList.toggle('playing',game.mode!=='menu');
@@ -83,13 +88,14 @@ function updateUI(){
 
 try{
   scene=new Scene($('world'),game);$('loading').hidden=true;
-  on($('start-button'),'click',()=>{game.start();$('world').focus();});
-  on($('retry-button'),'click',()=>{game.retry();$('world').focus();});
-  on($('resume-button'),'click',()=>{game.resume();$('world').focus();});
-  on($('pause-button'),'click',()=>{if(game.mode==='playing')game.pause();else if(game.mode==='paused')game.resume();});
+  on($('start-button'),'click',()=>play(()=>game.start()));
+  on($('retry-button'),'click',()=>play(()=>game.retry()));
+  on($('resume-button'),'click',()=>play(()=>game.resume()));
+  on($('pause-button'),'click',()=>{if(game.mode==='playing'){game.pause();syncAudio();}else if(game.mode==='paused')play(()=>game.resume());});
   on($('help-button'),'click',()=>{$('help-text').hidden=!$('help-text').hidden;});
   on($('camera-button'),'click',()=>{scene.follow=!scene.follow;$('camera-label').textContent=scene.follow?'Snake view':'Overhead';$('world').focus();});
-  on($('sound-button'),'click',async()=>{try{const enabled=await audio.toggle();$('sound-button').textContent=enabled?'Sound on':'Sound off';$('sound-button').setAttribute('aria-pressed',String(enabled));}catch{announce('Audio is unavailable in this browser.');}});
+  on($('sound-button'),'click',async()=>{try{const enabled=await audio.toggle();$('sound-button').textContent=enabled?'Effects on':'Effects off';$('sound-button').setAttribute('aria-pressed',String(enabled));}catch{announce('Audio is unavailable in this browser.');}});
+  on($('music-button'),'click',async()=>{try{const enabled=await audio.toggleMusic();$('music-button').textContent=enabled?'Music on':'Music off';$('music-button').setAttribute('aria-pressed',String(enabled));}catch{$('music-button').textContent='Music off';$('music-button').setAttribute('aria-pressed','false');announce('Music is unavailable in this browser.');}});
   for(const button of document.querySelectorAll('[data-attack]'))on(button,'click',()=>{game.setAttack(button.dataset.attack);$('world').focus();});
   const canvas=scene.renderer.domElement;
   on(canvas,'click',event=>{
@@ -109,14 +115,14 @@ try{
   on(canvas,'contextmenu',event=>event.preventDefault());
   on(canvas,'pointermove',event=>{canvas.style.cursor=scene.pick(event)?'crosshair':'default';});
   on(window,'keydown',event=>{
-    if(event.code==='Escape'){event.preventDefault();if(game.mode==='playing')game.pause();else if(game.mode==='paused')game.resume();return;}
+    if(event.code==='Escape'){event.preventDefault();if(game.mode==='playing'){game.pause();syncAudio();}else if(game.mode==='paused')play(()=>game.resume());return;}
     if(game.mode!=='playing')return;
     if(event.code==='Space'){event.preventDefault();if(!event.repeat)game.setSpace(true);}
     if(['Digit1','Digit2','Digit3'].includes(event.code))game.setAttack({Digit1:'bite',Digit2:'spit',Digit3:'pound'}[event.code]);
   });
   on(window,'keyup',event=>{if(event.code==='Space'){event.preventDefault();game.setSpace(false);}});
-  on(window,'blur',()=>{clearTimeout(clickTimer);game.pause();});
-  on(document,'visibilitychange',()=>{if(document.hidden){clearTimeout(clickTimer);game.pause();}});
+  on(window,'blur',()=>{clearTimeout(clickTimer);game.pause();syncAudio();});
+  on(document,'visibilitychange',()=>{if(document.hidden){clearTimeout(clickTimer);game.pause();syncAudio();}});
   function tick(now){
     const dt=Math.min((now-previous)/1000,.05);previous=now;
     if(game.mode==='playing')game.setVisibility(scene.visibleIds());
@@ -124,7 +130,7 @@ try{
   }
   frameId=requestAnimationFrame(tick);
   // Development-only hooks let browser checks exercise the real simulation and camera.
-  if(import.meta.env.DEV&&new URLSearchParams(location.search).has('test'))window.__cobra={game,scene};
+  if(import.meta.env.DEV&&new URLSearchParams(location.search).has('test'))window.__cobra={game,scene,audio};
 }catch(error){
   console.error(error);$('loading').hidden=true;$('error-message').hidden=false;
   $('error-detail').textContent=`${error.message}. This game needs a browser with WebGL enabled. Try a current version of Chrome, Edge, Firefox, or Safari.`;

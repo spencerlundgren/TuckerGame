@@ -119,3 +119,54 @@ test('boss hit, checkpoint retry, and narrow-screen menus work',async({page})=>{
   await expect(page.getByRole('button',{name:'Resume the hunt'})).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
 });
+
+test('music produces audio, switches themes, mutes independently, and stops on pause or game over',async({page})=>{
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await start(page);
+  await page.evaluate(()=>{const g=window.__cobra.game;g.enemies.forEach(e=>g.defeat(e));});
+  const musicVoices=()=>page.evaluate(()=>[...window.__cobra.audio.voices].filter(v=>v.bus==='music').length);
+  async function musicLevel(){
+    return page.evaluate(async()=>{
+      const audio=window.__cobra.audio,analyser=audio.context.createAnalyser();
+      analyser.fftSize=1024;audio.musicGain.connect(analyser);
+      const samples=new Float32Array(analyser.fftSize);let peak=0;
+      try{
+        for(let i=0;i<10;i++){
+          await new Promise(resolve=>setTimeout(resolve,40));analyser.getFloatTimeDomainData(samples);
+          peak=Math.max(peak,Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length));
+        }
+      }finally{audio.musicGain.disconnect(analyser);analyser.disconnect();}
+      return peak;
+    });
+  }
+  await expect(page.locator('#music-button')).toHaveAttribute('aria-pressed','true');
+  await expect.poll(()=>page.evaluate(()=>window.__cobra.audio.context?.state)).toBe('running');
+  await expect.poll(musicVoices).toBeGreaterThan(0);
+  expect(await musicLevel()).toBeGreaterThan(.001);
+
+  await page.locator('#music-button').click();
+  await expect(page.locator('#music-button')).toHaveText('Music off');
+  await expect.poll(musicVoices).toBe(0);
+  await page.locator('#sound-button').click();await expect(page.locator('#sound-button')).toHaveText('Effects on');
+  expect(await musicLevel()).toBeLessThan(.0001);
+  expect(await page.evaluate(()=>window.__cobra.audio.musicTimer)).toBeNull();
+  await page.locator('#music-button').click();await expect.poll(musicVoices).toBeGreaterThan(0);
+
+  await page.keyboard.press('Escape');await expect.poll(musicVoices).toBe(0);
+  expect(await page.evaluate(()=>window.__cobra.audio.musicTimer)).toBeNull();
+  await page.getByRole('button',{name:'Resume the hunt'}).click();await expect.poll(musicVoices).toBeGreaterThan(0);
+  for(const [level,boss,theme]of [[1,false,'house'],[2,false,'volcano'],[2,true,'boss']]){
+    await page.evaluate(({level,boss})=>window.__cobra.game.load(level,{boss}),{level,boss});
+    await expect.poll(()=>page.evaluate(()=>window.__cobra.audio.theme)).toBe(theme);
+    expect(await musicLevel()).toBeGreaterThan(.001);
+  }
+  await page.evaluate(()=>window.__cobra.game.lose('club'));
+  await expect(page.locator('#end-menu')).toBeVisible();await expect.poll(musicVoices).toBe(0);
+  await page.getByRole('button',{name:'Retry level'}).click();await expect.poll(musicVoices).toBeGreaterThan(0);
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await expect.poll(musicVoices).toBe(0);
+  await page.getByRole('button',{name:'Resume the hunt'}).click();await expect.poll(musicVoices).toBeGreaterThan(0);
+  await page.evaluate(()=>window.__cobra.audio.destroy());
+  expect(await page.evaluate(()=>window.__cobra.audio.context.state)).toBe('closed');
+  expect(await page.evaluate(()=>window.__cobra.audio.musicTimer)).toBeNull();
+  expect(errors).toEqual([]);
+});
