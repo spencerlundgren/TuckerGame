@@ -18,6 +18,16 @@ function sphere(parent,r,mat,x=0,y=0,z=0,sx=1,sy=1,sz=1) {
 }
 function cylinder(parent,top,bottom,height,mat,x=0,y=0,z=0,segments=12) {return mesh(new THREE.CylinderGeometry(top,bottom,height,segments),mat,parent,x,y,z);}
 function seeded(seed) {return()=>{seed=(Math.imul(1664525,seed)+1013904223)|0;return(seed>>>0)/4294967296;};}
+function instances(parent,geometry,mat,placements) {
+  const batch=new THREE.InstancedMesh(geometry,mat,placements.length),dummy=new THREE.Object3D();
+  placements.forEach((p,i)=>{
+    dummy.position.set(p.x,p.y,p.z);
+    dummy.rotation.set(p.rx||0,p.ry||0,p.rz||0);
+    dummy.scale.set(p.sx??1,p.sy??1,p.sz??1);
+    dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);
+  });
+  batch.castShadow=true;batch.receiveShadow=true;parent.add(batch);return batch;
+}
 
 function texture(kind) {
   const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
@@ -73,13 +83,14 @@ export class Scene {
   disposeWorld() {
     // Every level owns its geometry, materials and textures. Dispose shared resources once.
     const geometries=new Set(),materials=new Set(),textures=new Set();
-    this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const v of Object.values(m))if(v?.isTexture&&v!==this.scaleTexture)textures.add(v);}});
+    this.scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const v of Object.values(m))if(v?.isTexture&&v!==this.scaleTexture)textures.add(v);}});
     geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());
     this.scene.clear();this.entityMeshes.clear();this.effects=[];
     this.renderer.renderLists.dispose();
   }
   buildWorld() {
     this.disposeWorld();
+    this.sceneryChunks=[];this.houseLights=[];this.embers=[];this.checkpointLine=null;
     const g=this.game,index=g.bossArena?3:g.level,p=palettes[index];
     this.revision=g.revision;this.scene.background=new THREE.Color(p.sky);this.scene.fog=new THREE.FogExp2(p.fog,g.bossArena?.012:.018);
     const hemi=new THREE.HemisphereLight(p.ambient,0x242619,2.1);this.scene.add(hemi);
@@ -90,13 +101,26 @@ export class Scene {
     this.world=new THREE.Group();this.scene.add(this.world);
     if(g.bossArena) this.buildClouds();
     else {
-      const floorTex=texture(g.level===1?'wood':g.level===2?'stone':'grass');floorTex.repeat.set(g.level===1?5:9,14);
+      const floorTex=texture(g.level===1?'wood':g.level===2?'stone':'grass');floorTex.repeat.set(g.level===1?5:9,14*g.bounds.z/32);
       const floor=mesh(new THREE.PlaneGeometry(g.bounds.x*2,g.bounds.z*2),material(p.ground,{map:floorTex}),this.world);
       floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
-      if(g.level===0)this.buildBackyard();
-      if(g.level===1)this.buildHouse();
-      if(g.level===2)this.buildVolcano();
-      for(const o of g.obstacles)this.buildObstacle(o);
+      const terrain=this.world;
+      g.config.sections.forEach((offset,section)=>{
+        const chunk=new THREE.Group();chunk.position.z=offset;terrain.add(chunk);this.sceneryChunks.push(chunk);
+        this.world=chunk;
+        if(g.level===0)this.buildBackyard();
+        if(g.level===1)this.buildHouse();
+        if(g.level===2)this.buildVolcano();
+        for(const o of g.obstacles)if(o.section===section)this.buildObstacle({...o,z:o.z-offset});
+      });
+      this.world=terrain;
+      if(g.level===1)for(const offset of [-10,12]){
+        const light=new THREE.PointLight(0xffdca5,8,18,1.4);this.scene.add(light);this.houseLights.push({light,offset});
+      }
+      if(g.level===2)this.buildVolcanoGoal();
+      const signText=g.level===2?'INTO THE FIRE ↑':'ESCAPE ↑';
+      this.buildSign(signText,-4,g.config.goal.z+5,g.level===2?0x77402c:0x485c35);
+      for(let z=g.config.spawn.z-45;z>g.config.goal.z+25;z-=64)this.buildSign('KEEP GOING ↑',-4,z,0x57624c);
       this.buildCheckpoint();
       if(g.level<2)this.buildPole();
     }
@@ -117,25 +141,31 @@ export class Scene {
   }
   buildBackyard() {
     const random=seeded(17),fence=material(0x655e48),metal=material(0x353c32),leaf=material(0x334b2c);
+    const slats=[],posts=[],trunks=[],leaves=[];
     for(let side of [-1,1]) {
-      for(let z=-32;z<=32;z+=.8){const m=box(this.world,.55,2.8,.19,fence,side*14,1.4,z);m.rotation.y=Math.PI/2;}
-      for(let z=-31;z<32;z+=6){box(this.world,.32,3.1,.32,metal,side*14,1.55,z);}
+      for(let z=-32;z<32;z+=.8)slats.push({x:side*14,y:1.4,z});
+      for(let z=-31;z<32;z+=6)posts.push({x:side*14,y:1.55,z});
       box(this.world,.15,.17,64,fence,side*13.9,.8,0);box(this.world,.15,.17,64,fence,side*13.9,2.1,0);
-      for(let i=0;i<12;i++){const z=-30+i*5+random()*2;this.tree(side*(17+random()*5),z,2+random()*2,leaf);}
+      for(let i=0;i<12;i++){
+        const z=-30+i*5+random()*2,x=side*(17+random()*5),size=2+random()*2;
+        trunks.push({x,y:size*1.1,z,sy:size*2.2});
+        for(let j=0;j<3;j++)leaves.push({x:x+Math.sin(j*2.1)*size*.5,y:size*2.2+j*.7,z:z+Math.cos(j*2)*size*.3,sx:size,sy:size*1.25,sz:size});
+      }
     }
+    instances(this.world,new THREE.BoxGeometry(.19,2.8,.55),fence,slats);
+    instances(this.world,new THREE.BoxGeometry(.32,3.1,.32),metal,posts);
+    instances(this.world,new THREE.CylinderGeometry(.25,.48,1,12),material(0x4b4537),trunks);
+    instances(this.world,new THREE.SphereGeometry(1,12,8),leaf,leaves);
+    const stones=[];
     for(let i=0;i<34;i++) {
-      const z=29-i*1.7,stone=box(this.world,1.25,.06,1.1,material(0x818774),Math.sin(i*.47)*1.3,.025,z);stone.rotation.y=(random()-.5)*.25;
+      stones.push({x:Math.sin(i*.47)*1.3,y:.025,z:29-i*1.7,ry:(random()-.5)*.25});
     }
+    instances(this.world,new THREE.BoxGeometry(1.25,.06,1.1),material(0x818774),stones);
     const grassMat=material(0x748453,{side:THREE.DoubleSide});
     const geometry=new THREE.ConeGeometry(.12,.65,3);
     const grass=new THREE.InstancedMesh(geometry,grassMat,1600);const dummy=new THREE.Object3D();
     for(let i=0;i<1600;i++){const x=(random()-.5)*27,z=(random()-.5)*63;dummy.position.set(x,.2,z);dummy.scale.setScalar(.5+random());dummy.rotation.set(0,random()*6.28,(random()-.5)*.3);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix);}
     grass.receiveShadow=true;this.world.add(grass);
-    this.buildSign('ESCAPE ↑',-4,-23,0x485c35);
-  }
-  tree(x,z,size,leaf) {
-    cylinder(this.world,.25,.48,size*2.2,material(0x4b4537),x,size*1.1,z);
-    for(let i=0;i<3;i++)sphere(this.world,size,leaf,x+Math.sin(i*2.1)*size*.5,size*2.2+i*.7,z+Math.cos(i*2)*size*.3,1,1.25,1);
   }
   buildHouse() {
     const wall=material(0x9b9a7e),trim=material(0x4d5147);
@@ -146,7 +176,6 @@ export class Scene {
         box(this.world,.12,2.5,3.8,trim,side*11.73,2.5,z);
         box(this.world,.13,2.15,3.4,material(0x5d8e9a,{emissive:0x527a92,emissiveIntensity:.45}),side*11.62,2.5,z);
         box(this.world,.2,.08,3.5,trim,side*11.5,2.5,z);box(this.world,.2,2.15,.08,trim,side*11.5,2.5,z);
-        const light=new THREE.PointLight(0xffdca5,8,14,1.4);light.position.set(side*9,3,z+5);this.world.add(light);
       }
     }
     for(const z of [20,0,-19]) {
@@ -155,27 +184,28 @@ export class Scene {
     }
     // Door frames divide rooms without hiding the snake behind a ceiling.
     for(const z of [8,-10])for(const side of [-1,1]){box(this.world,7.7,3.7,.5,wall,side*8.15,1.85,z);box(this.world,.25,3.9,.7,trim,side*4.15,1.95,z);}
-    this.buildSign('GARDEN EXIT ↑',-4,-24,0x57624c);
   }
   buildVolcano() {
     const random=seeded(98),rock=material(0x383334),lava=material(0xd74a12,{emissive:0xff4d08,emissiveIntensity:2.5});
+    const rocks=[];
     for(const side of [-1,1]){
       const flow=mesh(new THREE.PlaneGeometry(3,64),lava,this.world,side*15,-.12,0);flow.rotation.x=-Math.PI/2;
       for(let i=0;i<24;i++) {
-        const m=mesh(new THREE.DodecahedronGeometry(1.3+random()*1.6,0),rock,this.world,side*(16+random()*4),random()*1.2,-32+i*2.8);m.rotation.set(random(),random()*4,random());m.scale.y=1+random();
+        const size=1.3+random()*1.6;
+        rocks.push({x:side*(16+random()*4),y:random()*1.2,z:-32+i*2.8,rx:random(),ry:random()*4,rz:random(),sx:size,sy:size*(1+random()),sz:size});
       }
     }
-    const cone=cylinder(this.world,4.4,10,5.5,rock,0,-.8,-27,32);
-    const crater=mesh(new THREE.TorusGeometry(4.1,.65,12,48),rock,this.world,0,.35,-27);crater.rotation.x=Math.PI/2;
-    this.lava=mesh(new THREE.CircleGeometry(3.65,48),lava,this.world,0,.15,-27);this.lava.rotation.x=-Math.PI/2;
-    // Keep the approach flush with the ground: the large volcanic cone sits below the walkable crater.
-    cone.position.y=-3.5;
-    const glow=new THREE.PointLight(0xff5a13,35,22,1.5);glow.position.set(0,2,-27);this.world.add(glow);
-    this.buildSign('INTO THE FIRE ↑',-5,-18,0x77402c);
-    this.embers=[];
+    instances(this.world,new THREE.DodecahedronGeometry(1,0),rock,rocks);
     for(let i=0;i<45;i++){
       const m=sphere(this.world,.04,new THREE.MeshBasicMaterial({color:i%2?0xffb459:0xff6133}),(random()-.5)*27,random()*8,(random()-.5)*62);this.embers.push(m);
     }
+  }
+  buildVolcanoGoal() {
+    const {x,z}=this.game.config.goal,rock=material(0x383334),lava=material(0xd74a12,{emissive:0xff4d08,emissiveIntensity:2.5});
+    cylinder(this.world,4.4,10,5.5,rock,x,-3.5,z,32);
+    const crater=mesh(new THREE.TorusGeometry(4.1,.65,12,48),rock,this.world,x,.35,z);crater.rotation.x=Math.PI/2;
+    this.lava=mesh(new THREE.CircleGeometry(3.65,48),lava,this.world,x,.15,z);this.lava.rotation.x=-Math.PI/2;
+    const glow=new THREE.PointLight(0xff5a13,35,22,1.5);glow.position.set(x,2,z);this.world.add(glow);
   }
   buildClouds() {
     const random=seeded(102),cloud=material(0xe2e5ee,{roughness:1}),shadow=material(0xc6d0e0,{roughness:1});
@@ -198,6 +228,7 @@ export class Scene {
   }
   buildCheckpoint() {
     this.checkpointGroup=new THREE.Group();this.world.add(this.checkpointGroup);
+    this.checkpointGroup.position.z=this.game.config.checkpoint.z;
     const mat=material(0x9ebd75,{emissive:0x789a45,emissiveIntensity:.4});
     for(const x of [-3.5,3.5]){
       cylinder(this.checkpointGroup,.16,.23,2.2,material(0x474c3d),x,1.1,0);
@@ -355,7 +386,7 @@ export class Scene {
   }
   pick(event) {
     this.groundPoint(event);
-    const hits=this.raycaster.intersectObjects([...this.entityMeshes.values(),...(this.pole?[this.pole]:[])],true);
+    const hits=this.raycaster.intersectObjects([...this.entityMeshes.values()].filter(root=>root.visible).concat(this.pole?[this.pole]:[]),true);
     for(const hit of hits)if(hit.object.userData.entityId){
       const id=hit.object.userData.entityId;
       const entity=[...this.game.enemies,...this.game.mice].find(e=>e.id===id);
@@ -364,7 +395,7 @@ export class Scene {
     // A little screen-space forgiveness makes small moving mice practical to double-click.
     let closest=null,best=32;
     for(const e of [...this.game.mice,...this.game.enemies]) {
-      if(e.eaten||e.hp<=0)continue;
+      if(e.eaten||e.hp<=0||!this.entityMeshes.get(e.id)?.visible)continue;
       const p=this.screenPoint(e.x,e.kind==='human'?1.2:.4,e.z);
       if(!p.visible)continue;
       const d=Math.hypot(event.clientX-p.x,event.clientY-p.y);
@@ -404,6 +435,8 @@ export class Scene {
     const g=this.game;
     if(this.revision!==g.revision){this.pole=null;this.embers=null;this.lava=null;this.checkpointGroup=null;this.buildWorld();}
     const p=g.player,t=g.clock,playing=g.mode==='playing',visualDt=playing?dt:0;
+    for(const chunk of this.sceneryChunks)chunk.visible=Math.abs(chunk.position.z-p.z)<96;
+    for(const {light,offset}of this.houseLights)light.position.set(p.x-5,3,p.z+offset);
     this.updateSnake(visualDt);
     this.updateEntities(g.mode==='won'?dt:visualDt);
     for(const mouse of g.mice)if(!this.entityMeshes.has(mouse.id))this.entityMeshes.set(mouse.id,this.buildMouse(mouse));
@@ -416,7 +449,7 @@ export class Scene {
     this.moveMarker.visible=Boolean(g.destination)&&!g.chasingMouse;
     if(this.moveMarker.visible){this.moveMarker.position.set(g.destination.x,.06,g.destination.z);this.moveMarker.rotation.y=t*.25;}
     if(this.lava)this.lava.material.emissiveIntensity=2.2+Math.sin(t*2)*.35;
-    if(this.embers)for(let i=0;i<this.embers.length;i++){const e=this.embers[i];e.position.y+=visualDt*(.7+i%3*.2);if(e.position.y>10)e.position.y=0;}
+    if(this.embers)for(let i=0;i<this.embers.length;i++){const e=this.embers[i];if(!e.parent.visible)continue;e.position.y+=visualDt*(.7+i%3*.2);if(e.position.y>10)e.position.y=0;}
     if(this.checkpointLine)this.checkpointLine.material.emissiveIntensity=g.checkpointReached?1.5:.4;
     if(playing)for(let i=this.effects.length-1;i>=0;i--){
       const e=this.effects[i];e.time+=dt;const a=Math.min(1,e.time/e.duration);
@@ -461,7 +494,8 @@ export class Scene {
     const g=this.game,t=g.clock;
     for(const e of [...g.enemies,...g.mice]){
       const root=this.entityMeshes.get(e.id);if(!root)continue;
-      root.visible=!e.eaten;
+      root.visible=!e.eaten && (g.bossArena || Math.abs(e.z-g.player.z)<65);
+      if(!root.visible)continue;
       root.position.set(e.x,0,e.z);root.rotation.y=e.heading;
       const data=root.userData;
       if(e.kind==='mouse'){data.body.position.y=.4+Math.sin(t*15+e.x)*.025;continue;}
@@ -492,7 +526,7 @@ export class Scene {
   updateCamera(dt) {
     const g=this.game,p=g.player;let position,look;
     if(g.mode==='menu') {
-      position=new V(12,13,35);look=new V(0,.5,22);
+      position=new V(p.x+12,13,p.z+9);look=new V(p.x,.5,p.z-4);
     }else if(this.follow){
       const back=new V(-Math.sin(p.heading),0,-Math.cos(p.heading));
       position=new V(p.x+back.x*9,6+Math.min(p.y,12),p.z+back.z*9);

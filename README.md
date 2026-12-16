@@ -37,7 +37,7 @@ Selecting another mouse or enemy replaces the previous target. Off-screen enemie
 
 With **jumping pound** selected, double-click an enemy to slither only until it is within the range circle, then jump forward through the air to land on it. An enemy already within range is jumped at immediately. Energy is spent on takeoff. Clicking ground still postpones the attack while you reposition.
 
-Each regular level has **three collectors** and a **halfway checkpoint**. A successful human grab means game over; watch the reaching animation and move or interrupt it. Retry restores the start or the last checkpoint, with full energy.
+Each regular level now has a **ten-times-longer escape route**, **18 collectors** (15 more than before), and a **halfway checkpoint**. Scenery continues along the full route, the objective panel shows your progress, and food mice keep appearing near you. A successful human grab means game over; watch the reaching animation and move or interrupt it. Retry restores the start or the last checkpoint, with full energy.
 
 The giant mouse has a telegraphed sideways club swing. You can take **20 boss hits**. A completed squeeze removes a third of its full health and protects you while squeezing. It falls down at the two health thresholds. Losing returns you to the volcano checkpoint. Defeating it wins the game.
 

@@ -1,6 +1,6 @@
 import { distance, clamp, blocked, findPath } from './navigation.js';
 
-export const LEVELS = [
+const BASE_LEVELS = [
   { name: 'The backyard', subtitle: 'Stay low. They’re looking for your venom.', bounds: { x: 14, z: 32 },
     obstacles: [{x:-9,z:12,w:5,d:6,type:'shed'},{x:9,z:-9,w:5,d:4,type:'planter'},{x:-8,z:-18,w:5,d:3,type:'bench'}],
     humans: [{x:1,z:15},{x:-3,z:-4},{x:3,z:-20}], goal: {x:0,z:-27}, mice: [{x:-4,z:22},{x:5,z:14},{x:-5,z:4},{x:5,z:-13},{x:-4,z:-23}] },
@@ -12,6 +12,26 @@ export const LEVELS = [
     obstacles:[{x:-9,z:15,w:5,d:5,type:'rock'},{x:9,z:-5,w:4,d:6,type:'rock'},{x:-8,z:-15,w:5,d:4,type:'rock'}],
     humans:[{x:1,z:15},{x:-2,z:-5},{x:4,z:-19}],goal:{x:0,z:-27},mice:[{x:-4,z:23},{x:5,z:10},{x:-4,z:1},{x:4,z:-11},{x:-3,z:-21}] },
 ];
+
+export const LEVEL_LENGTH_MULTIPLIER = 10;
+export const COLLECTORS_PER_LEVEL = 18;
+export const LEVELS = BASE_LEVELS.map((level, index) => {
+  const spawn = {x:0,z:26 * LEVEL_LENGTH_MULTIPLIER};
+  const goal = {x:level.goal.x,z:level.goal.z * LEVEL_LENGTH_MULTIPLIER};
+  const sections = Array.from({length:LEVEL_LENGTH_MULTIPLIER}, (_, i) =>
+    (LEVEL_LENGTH_MULTIPLIER - 1) * level.bounds.z - i * level.bounds.z * 2);
+  return {
+    ...level,
+    bounds:{...level.bounds,z:level.bounds.z * LEVEL_LENGTH_MULTIPLIER},
+    spawn, goal, checkpoint:{x:0,z:(spawn.z + goal.z) / 2}, sections,
+    obstacles:sections.flatMap((offset, section) => level.obstacles.map(o => ({...o,z:o.z+offset,section}))),
+    humans:Array.from({length:COLLECTORS_PER_LEVEL}, (_, i) => ({
+      x:[1,-3,3,-2,2,0][(i + index) % 6],
+      z:spawn.z - 11 - i * (spawn.z - goal.z - 21) / (COLLECTORS_PER_LEVEL - 1),
+    })),
+    mice:level.mice.map((mouse, i) => ({...mouse,z:spawn.z - 4 - i * 7})),
+  };
+});
 
 export class Game {
   constructor({ random = Math.random } = {}) {
@@ -40,7 +60,7 @@ export class Game {
     this.phase = 'normal';
     this.phaseTimer = 0;
     this.revision = (this.revision || 0) + 1;
-    this.player = {x:0,z:boss ? 10 : checkpoint ? -1 : 26,y:0,heading:Math.PI,energy:3,hits:0,invulnerable:0,coil:0};
+    this.player = {x:0,z:boss ? 10 : checkpoint ? this.config.checkpoint.z - 1 : this.config.spawn.z,y:0,heading:Math.PI,energy:3,hits:0,invulnerable:0,coil:0};
     this.path = [];
     this.destination = null;
     this.targetId = null;
@@ -166,11 +186,15 @@ export class Game {
     if (this.mode!=='playing') return;
     if (!this.bossArena) this.updateProgress();
     this.foodTimer+=dt;
-    if (this.foodTimer>3.5 && this.mice.filter(m=>!m.eaten).length<6) {
+    if (this.foodTimer>3.5) {
       this.foodTimer=0;
+      // Recycle food left far behind so the six-mouse budget follows the player
+      // through the entire extended route, rather than filling up at the start.
+      this.mice=this.mice.filter(m=>!m.eaten && (this.bossArena || distance(m,this.player)<45 || m.id===this.targetId));
+      if (this.mice.length>=6) return;
       let p;
       for(let i=0;i<20;i++) {
-        p={x:(this.random()-.5)*(this.bounds.x*2-5),z:this.bossArena?(this.random()-.5)*22:clamp(this.player.z+(this.random()-.5)*24,-27,27)};
+        p={x:(this.random()-.5)*(this.bounds.x*2-5),z:this.bossArena?(this.random()-.5)*22:clamp(this.player.z+(this.random()-.5)*24,-this.bounds.z+5,this.bounds.z-5)};
         if (this.bossArena) p.x=(this.random()<.5?-1:1)*(9+this.random()*2);
         if(!blocked(p,this.obstacles)) { this.addMouse(p); break; }
       }
@@ -378,7 +402,7 @@ export class Game {
     }
   }
   updateProgress() {
-    if(!this.checkpointReached && this.player.z<=0) {
+    if(!this.checkpointReached && this.player.z<=this.config.checkpoint.z) {
       this.checkpointReached=true;
       this.checkpoint={level:this.level,defeated:this.enemies.filter(e=>e.hp<=0).map(e=>e.id)};
       this.emit('checkpoint');

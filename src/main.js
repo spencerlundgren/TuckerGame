@@ -69,6 +69,8 @@ function updateUI(){
   $('checkpoint-status').classList.toggle('checkpoint-active',game.checkpointReached);
   $('checkpoint-status').innerHTML=`<span class="status-dot"></span> ${game.checkpointReached?'Checkpoint secured':'Checkpoint ahead'}`;
   $('life-display').textContent=`${20-game.player.hits} / 20 boss hits remaining`;
+  $('route-progress').hidden=game.bossArena;
+  if(!game.bossArena){const route=game.config.spawn.z-game.config.goal.z;const progress=Math.max(0,Math.min(100,Math.floor((game.config.spawn.z-game.player.z)/route*100)));$('route-progress').textContent=`Escape route · ${progress}%`;}
   if(game.bossArena){const boss=game.enemies[0];$('boss-fill').style.width=`${boss.hp/boss.maxHp*100}%`;$('boss-health-text').textContent=`Giant Mouse · ${Math.ceil(boss.hp/boss.maxHp*100)}%`;}
   for(const button of document.querySelectorAll('[data-attack]')){
     const active=button.dataset.attack===game.attack;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.classList.toggle('insufficient',button.dataset.attack==='pound'&&game.player.energy<2);
